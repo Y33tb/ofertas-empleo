@@ -79,13 +79,14 @@ export const jobfluent: Scraper = {
       const ofertas: Oferta[] = [];
       for (const href of [...enlaces].slice(0, 15)) {
         await page.goto(href, { waitUntil: 'domcontentloaded' });
-        const titulo = ((await page.textContent('h1')) ?? '').trim();
-        const t = await page.title(); // "Empleo <puesto> en <empresa> en <ciudad> - JobFluent"
-        const m = t.match(/^Empleo .+ en (.+?) en (.+?) - JobFluent$/);
+        const h1 = ((await page.textContent('h1')) ?? '').trim();   // "<puesto> en <ciudad>"
+        const m = h1.match(/^(.*)\s+en\s+(.+)$/);
+        const meta = (await page.getAttribute('meta[name=description]', 'content').catch(() => '')) ?? '';
+        const empresa = meta.split(' está buscando')[0].trim();      // "<empresa> está buscando un Empleo ..."
         const desc = await page.$eval('[class*=description]', e => (e as HTMLElement).innerText).catch(() => '');
         ofertas.push({
           id: `jobfluent:${href.split('/').pop()}`, portal: 'jobfluent', url: href,
-          titulo: titulo.replace(/ en [^ ]+$/, ''), empresa: m?.[1] ?? '', ubicacion: m?.[2] ?? '',
+          titulo: m ? m[1] : h1, empresa, ubicacion: m ? m[2] : '',
           descripcion: limpiar(desc),
         });
         await pausa(1000 + Math.random() * 1000);

@@ -5,7 +5,7 @@ import { Oferta } from '../types';
 const arreglarCodificacion = (s: string) =>
   /[ÃÂâ][\u0080-\u00bf]/.test(s) ? Buffer.from(s, 'latin1').toString('utf8') : s;
 
-const limpiar = (html = '') =>
+export const limpiar = (html = '') =>
   arreglarCodificacion(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
 
 export function aptoEspana(o: Oferta): boolean {
@@ -19,11 +19,21 @@ export function aptoEspana(o: Oferta): boolean {
   return !(latam && !europa);
 }
 
-async function json(url: string) {
-  const r = await fetch(url, { headers: { 'User-Agent': 'job-agent (uso personal)' } });
-  if (!r.ok) throw new Error(`${url} -> ${r.status}`);
-  return r.json();
+// Petición JSON con reintentos (429/403/5xx suelen ser límites temporales)
+export async function json(url: string, init: RequestInit = {}, intentos = 3): Promise<any> {
+  let ultimo = '';
+  for (let i = 0; i < intentos; i++) {
+    const r = await fetch(url, { ...init, headers: { 'User-Agent': 'job-agent (uso personal)', Accept: 'application/json', ...(init.headers ?? {}) } });
+    if (r.ok) return r.json();
+    ultimo = `${url.split('?')[0]} -> ${r.status}`;
+    if (![403, 429, 500, 502, 503, 504].includes(r.status)) break;
+    await new Promise(res => setTimeout(res, 5000 * (i + 1)));
+  }
+  throw new Error(ultimo);
 }
+
+// Arbeitnow devuelve siempre el mismo listado: se descarga una sola vez por ejecución
+let arbeitnowCache: Promise<any> | null = null;
 
 export const remoteok: Scraper = {
   portal: 'remoteok',
@@ -52,7 +62,8 @@ export const remotive: Scraper = {
 export const arbeitnow: Scraper = {
   portal: 'arbeitnow',
   async buscar(_b, kw) {
-    const data = await json('https://www.arbeitnow.com/api/job-board-api');
+    arbeitnowCache ??= json('https://www.arbeitnow.com/api/job-board-api');
+    const data = await arbeitnowCache;
     const k = kw.toLowerCase();
     return data.data
       .filter((j: any) => j.remote && `${j.title} ${j.description}`.toLowerCase().includes(k))

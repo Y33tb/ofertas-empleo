@@ -53,6 +53,8 @@ async function main() {
   resumen += `---\n\nOfertas encontradas por portal: ${Object.entries(porPortal).map(([p, n]) => `${p} ${n}`).join(' · ')}\n`;
   if (errores.length) resumen += `\nErrores (${errores.length}):\n${errores.slice(0, 20).map(e => `- ${e}`).join('\n')}\n`;
   writeFileSync(`${dir}/resumen.md`, resumen);
+  // Fecha del último resumen: la tarea de Claude la usa si GitHub retrasa la ejecución
+  writeFileSync('output/ultimo.txt', `${hoy}\n`);
   console.log(`Nuevas: ${nuevas.size} · Encajan: ${puntuadas.length} · En resumen: ${top.length}`);
 }
 

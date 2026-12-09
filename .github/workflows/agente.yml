@@ -2,7 +2,10 @@ name: Agente de empleo
 
 on:
   schedule:
-    - cron: '0 5 * * *'   # 5:00 UTC = 6:00 Madrid en invierno, 7:00 en verano: siempre listo antes de las 7:52
+    # Dos intentos por si GitHub retrasa o se salta el primero (pasa a veces en horas punta).
+    # Si el resumen del día ya existe, el segundo no hace nada.
+    - cron: '23 4 * * *'   # 5:23 Madrid en invierno, 6:23 en verano
+    - cron: '41 5 * * *'   # 6:41 Madrid en invierno, 7:41 en verano
   workflow_dispatch:       # botón para lanzarlo a mano
 
 permissions:
@@ -11,26 +14,43 @@ permissions:
 jobs:
   buscar:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
+      - name: ¿Ya hay resumen de hoy?
+        id: hoy
+        run: |
+          F="output/$(TZ=Europe/Madrid date +%F)/resumen.md"
+          if [ -f "$F" ] && [ "${{ github.event_name }}" = "schedule" ]; then echo "hecho=1" >> "$GITHUB_OUTPUT"; fi
+
       - uses: actions/setup-node@v4
+        if: steps.hoy.outputs.hecho != '1'
         with:
           node-version: 20
 
-      - run: npm install --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - if: steps.hoy.outputs.hecho != '1'
+        run: npm install --no-audit --no-fund
+      - if: steps.hoy.outputs.hecho != '1'
+        run: npx playwright install --with-deps chromium
 
       - name: Ejecutar agente
+        if: steps.hoy.outputs.hecho != '1'
         run: npx tsx src/run.ts
         env:
           EXCLUIR_EMPRESAS: ${{ secrets.EXCLUIR_EMPRESAS }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          JOOBLE_KEY: ${{ secrets.JOOBLE_KEY }}
+          INFOJOBS_CLIENT_ID: ${{ secrets.INFOJOBS_CLIENT_ID }}
+          INFOJOBS_CLIENT_SECRET: ${{ secrets.INFOJOBS_CLIENT_SECRET }}
 
       - name: Guardar resultados
+        if: steps.hoy.outputs.hecho != '1'
         run: |
           git config user.name "job-agent"
           git config user.email "job-agent@users.noreply.github.com"
           git add data/ofertas.db output/
-          git diff --cached --quiet || git commit -m "Ofertas $(date +%F)"
+          git diff --cached --quiet || git commit -m "Ofertas $(TZ=Europe/Madrid date +%F)"
+          git pull --rebase --autostash || true
           git push

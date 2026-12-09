@@ -13,6 +13,6 @@ export const config = {
   ],
   excludeCompanies: excluir,
   locations: ['Madrid', 'Remoto', 'Remote'],
-  minScore: 40,        // nota mínima para entrar en el resumen
-  maxPerDay: 25,       // ofertas como máximo en el resumen diario
+  minScore: 25,        // nota mínima para entrar en el resumen
+  maxPerDay: 40,       // ofertas como máximo en el resumen diario
 };
